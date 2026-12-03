@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { FileText, BookOpen, User, Home, Navigation2, Compass, RotateCcw, Map as MapIcon, Car, Layers } from 'lucide-react';
+import { FileText, BookOpen, User, Home, Navigation2, Compass, RotateCcw, Map as MapIcon, Car, Layers, Mail, FastForward } from 'lucide-react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { blogPosts, type BlogPost } from './data/blogPosts';
@@ -14,7 +14,9 @@ export interface Waypoint {
 
 export interface DestinationItem {
   id: string;
-  name: string;
+  label: string; // Plain-language name shown on buttons
+  blurb: string; // One-line description of what's there
+  name: string;  // Themed in-world name (minimap, status pill)
   sector: string;
   icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
   coords: { lat: number; lng: number };
@@ -32,6 +34,8 @@ export interface DestinationItem {
 const DESTINATIONS: DestinationItem[] = [
   { 
     id: 'home', 
+    label: 'Welcome',
+    blurb: 'How this site works',
     name: 'Home Base', 
     sector: '100 FT RD // CMH JCT',
     icon: Home, 
@@ -46,6 +50,8 @@ const DESTINATIONS: DestinationItem[] = [
   },
   { 
     id: 'publications', 
+    label: 'Research',
+    blurb: 'My published paper',
     name: 'Publications Hub', 
     sector: '80 FT RD // RESEARCH LAB',
     icon: FileText, 
@@ -60,6 +66,8 @@ const DESTINATIONS: DestinationItem[] = [
   },
   { 
     id: 'blog', 
+    label: 'Blog',
+    blurb: 'Posts on CV & autonomous driving',
     name: 'Blog Tower', 
     sector: '100 FT RD // 12TH MAIN',
     icon: BookOpen, 
@@ -74,6 +82,8 @@ const DESTINATIONS: DestinationItem[] = [
   },
   { 
     id: 'about', 
+    label: 'About Me',
+    blurb: 'Bio, résumé & contact',
     name: 'About Plaza', 
     sector: '100 FT RD // DEFENCE COLONY',
     icon: User, 
@@ -88,6 +98,40 @@ const DESTINATIONS: DestinationItem[] = [
     email: 'kalyanikulkarni2002@gmail.com'
   },
 ];
+
+const RESUME_URL = 'https://drive.google.com/file/d/1hlFTMDUyiWCNOtmdnFk9rHwelqYsDlGF/view?usp=drive_link';
+const CONTACT_EMAIL = 'kalyanikulkarni2002@gmail.com';
+
+// --- URL hash routing: #/blog, #/blog/3, #/about, ... ---
+interface HashRoute {
+  dest: DestinationItem | null;
+  post: BlogPost | null;
+}
+
+const parseHash = (): HashRoute => {
+  const parts = window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const dest = DESTINATIONS.find(d => d.id === parts[0]) ?? null;
+  const post = dest?.id === 'blog' && parts[1]
+    ? blogPosts.find(p => String(p.id) === parts[1]) ?? null
+    : null;
+  return { dest, post };
+};
+
+const hashFor = (dest: DestinationItem | null, post: BlogPost | null): string =>
+  dest ? `#/${dest.id}${post ? `/${post.id}` : ''}` : '';
+
+// Route present when the page first loads (deep link)
+const INITIAL_ROUTE: HashRoute = parseHash();
+
+const SCENIC_RIDE_KEY = 'scenicRide';
+const getInitialScenicRide = (): boolean => {
+  try {
+    const stored = window.localStorage.getItem(SCENIC_RIDE_KEY);
+    if (stored !== null) return stored === '1';
+  } catch { /* storage unavailable */ }
+  // Phones: skip the drive by default and open content straight away
+  return !window.matchMedia('(max-width: 767px)').matches;
+};
 
 // Helper to generate smooth circular corner arcs for car turning
 const generateCornerArc = (
@@ -697,13 +741,15 @@ const createBillboardMesh = (width: number, height: number, text: string, subtex
 
 // --- Main AutonomousBlog Application ---
 const AutonomousBlog = () => {
-  const [selectedDestination, setSelectedDestination] = useState<DestinationItem | null>(DESTINATIONS[0]);
-  const [selectedBlogPost, setSelectedBlogPost] = useState<BlogPost | null>(null);
+  const [selectedDestination, setSelectedDestination] = useState<DestinationItem | null>(INITIAL_ROUTE.dest);
+  const [selectedBlogPost, setSelectedBlogPost] = useState<BlogPost | null>(INITIAL_ROUTE.post);
+  const [scenicRide, setScenicRide] = useState<boolean>(getInitialScenicRide);
+  const [showHint, setShowHint] = useState<boolean>(!INITIAL_ROUTE.dest);
   const [isNavigating, setIsNavigating] = useState(false);
   const isNavigatingRef = useRef(false);
   const [navigationProgress, setNavigationProgress] = useState(0);
   const [viewMode, setViewMode] = useState<'topDown' | 'follow' | 'hero'>('topDown');
-  const [currentPosition, setCurrentPosition] = useState<DestinationItem>(DESTINATIONS[0]);
+  const [currentPosition, setCurrentPosition] = useState<DestinationItem>(INITIAL_ROUTE.dest ?? DESTINATIONS[0]);
 
   const [currentRoute, setCurrentRoute] = useState<{
     path: Waypoint[];
@@ -1547,9 +1593,10 @@ const AutonomousBlog = () => {
     tl2.position.set(-0.72, 0.62, -2.31);
     car.add(tl2);
 
-    // Start parked at Home Base (100 Feet Road: x=-80, z=-105, facing South)
-    car.position.set(-80, 0.1, -105);
-    car.rotation.y = Math.PI;
+    // Start parked at Home Base, or at the deep-linked destination
+    const startDest = INITIAL_ROUTE.dest ?? DESTINATIONS[0];
+    car.position.set(startDest.stopPosition.x, 0.1, startDest.stopPosition.z);
+    car.rotation.y = startDest.defaultHeading;
     carRef.current = car;
     scene.add(car);
 
@@ -1633,9 +1680,8 @@ const AutonomousBlog = () => {
     isResettingCameraRef.current = true;
   };
 
-  const setCameraFocusCar = () => {
-    if (isNavigating || !carRef.current) return;
-    setViewMode('follow');
+  const focusCameraOnCar = () => {
+    if (!carRef.current) return;
     const carPos = carRef.current.position;
     const heading = carRef.current.rotation.y;
     targetCamPosRef.current.set(
@@ -1647,6 +1693,12 @@ const AutonomousBlog = () => {
     isResettingCameraRef.current = true;
   };
 
+  const setCameraFocusCar = () => {
+    if (isNavigating || !carRef.current) return;
+    setViewMode('follow');
+    focusCameraOnCar();
+  };
+
   const handleResetView = () => {
     if (isNavigating) return;
     if (viewMode === 'topDown') {
@@ -1656,11 +1708,47 @@ const AutonomousBlog = () => {
     }
   };
 
+  // Teleport the car to a destination and open its content (no drive)
+  const jumpTo = (destination: DestinationItem) => {
+    isNavigatingRef.current = false;
+    setIsNavigating(false);
+    if (carRef.current) {
+      carRef.current.position.set(destination.stopPosition.x, carRef.current.position.y, destination.stopPosition.z);
+      carRef.current.rotation.y = destination.defaultHeading;
+    }
+    setCurrentPosition(destination);
+    setCurrentRoute({ path: [], destination: null });
+    setNavigationProgress(0);
+    setViewMode('follow');
+    focusCameraOnCar();
+    setSelectedDestination(destination);
+    setSelectedBlogPost(null);
+    setShowHint(false);
+  };
+
+  const skipRide = () => {
+    if (!isNavigating || !currentRoute.destination) return;
+    jumpTo(currentRoute.destination);
+  };
+
+  const toggleScenicRide = () => {
+    setScenicRide(prev => {
+      const next = !prev;
+      try { window.localStorage.setItem(SCENIC_RIDE_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+      return next;
+    });
+  };
+
   // --- Navigation Trigger ---
   const navigateTo = (destination: DestinationItem) => {
     if (isNavigating) return;
+    setShowHint(false);
     if (currentPosition.id === destination.id) {
       setSelectedDestination(destination);
+      return;
+    }
+    if (!scenicRide) {
+      jumpTo(destination);
       return;
     }
 
@@ -1683,7 +1771,7 @@ const AutonomousBlog = () => {
     let animId: number;
 
     const animateMovement = () => {
-      if (!carRef.current) return;
+      if (!carRef.current || !isNavigatingRef.current) return;
       const path = currentRoute.path;
 
       if (currentSegmentIndex >= path.length - 1) {
@@ -1783,6 +1871,39 @@ const AutonomousBlog = () => {
     return () => cancelAnimationFrame(animId);
   }, [isNavigating, currentRoute]);
 
+  // Keep the URL in sync with what's open, so pages can be linked and
+  // the browser back button closes posts / the pop-up.
+  useEffect(() => {
+    if (isNavigating) return;
+    const target = hashFor(selectedDestination, selectedBlogPost);
+    if (target === window.location.hash) return;
+    window.history.pushState(null, '', target || window.location.pathname + window.location.search);
+  }, [selectedDestination, selectedBlogPost, isNavigating]);
+
+  // Respond to back/forward and manually edited URLs
+  useEffect(() => {
+    const onRouteChange = () => {
+      const { dest, post } = parseHash();
+      if (!dest) {
+        setSelectedDestination(null);
+        setSelectedBlogPost(null);
+        return;
+      }
+      if (isNavigatingRef.current || dest.id !== currentPosition.id) {
+        jumpTo(dest);
+      } else {
+        setSelectedDestination(dest);
+      }
+      setSelectedBlogPost(post);
+    };
+    window.addEventListener('popstate', onRouteChange);
+    window.addEventListener('hashchange', onRouteChange);
+    return () => {
+      window.removeEventListener('popstate', onRouteChange);
+      window.removeEventListener('hashchange', onRouteChange);
+    };
+  });
+
   const closeModal = () => {
     setSelectedDestination(null);
     setSelectedBlogPost(null);
@@ -1792,7 +1913,7 @@ const AutonomousBlog = () => {
     if (!selectedDestination) return null;
     const content: Record<string, { title: string; body: React.ReactNode }> = {
       home: { 
-        title: 'Mission Control', 
+        title: 'Welcome', 
         body: (
           <div className="space-y-6">
             <p className="text-gray-300 text-base sm:text-lg leading-relaxed">
@@ -1806,11 +1927,11 @@ const AutonomousBlog = () => {
               <ul className="space-y-3 text-gray-300">
                 <li className="flex gap-3">
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-slate-700 flex items-center justify-center text-xs font-bold text-white">1</span>
-                  <span>Pick a stop from the <strong>Control Center</strong>.</span>
+                  <span>Pick a stop from the <strong>Control Center</strong>: Blog, Research or About Me.</span>
     </li>
                 <li className="flex gap-3">
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-slate-700 flex items-center justify-center text-xs font-bold text-white">2</span>
-                  <span>Ride shotgun while the car cruises through the city streets.</span>
+                  <span>Ride shotgun while the car cruises through the city streets. In a hurry? Hit <strong>Skip ride</strong>, or switch off <strong>Scenic drive</strong> to jump straight there.</span>
                 </li>
                 <li className="flex gap-3">
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-slate-700 flex items-center justify-center text-xs font-bold text-white">3</span>
@@ -1862,11 +1983,11 @@ const AutonomousBlog = () => {
         )
       },
       blog: {
-        title: 'Blog Tower',
+        title: 'Blog',
         body: null
       },
       about: {
-        title: 'About Plaza',
+        title: 'About Me',
         body: (
           <p className="text-gray-300 leading-relaxed">
             I'm Kalyani — a machine learning enthusiast with a habit of turning complex problems into things that actually work (most of the time). 
@@ -1884,7 +2005,7 @@ const AutonomousBlog = () => {
             at kalyanikulkarni2002@gmail.com.
             <br /><br />
             <a 
-              href="https://drive.google.com/file/d/1hlFTMDUyiWCNOtmdnFk9rHwelqYsDlGF/view?usp=drive_link"
+              href={RESUME_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="text-cyan-400 underline hover:text-cyan-300 font-semibold"
@@ -1908,15 +2029,36 @@ const AutonomousBlog = () => {
             {/* Header */}
             <div className="px-4 py-3 md:p-6 border-b border-slate-800/80 bg-slate-950/80">
               <div className="flex items-center justify-between gap-2 md:mb-2">
-                <h2 className="text-white text-base md:text-xl font-bold flex items-center gap-2">
-                  <Navigation2 className="w-5 h-5 text-cyan-400" />
+                <h2 className="text-white text-base md:text-xl font-bold flex items-center gap-2 min-w-0">
+                  <Navigation2 className="w-5 h-5 text-cyan-400 shrink-0" />
                   Control Center
                 </h2>
+                <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
+                  <a
+                    href={RESUME_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/25 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    Résumé
+                  </a>
+                  <a
+                    href={`mailto:${CONTACT_EMAIL}`}
+                    className="px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                    title={CONTACT_EMAIL}
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    Email
+                  </a>
+                </div>
+              </div>
+              <div className="hidden md:flex items-center justify-between gap-2">
+                <p className="text-gray-400 text-xs font-mono tracking-wide">AUTONOMOUS CADASTRAL URBAN MATRIX</p>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-semibold tracking-wider whitespace-nowrap">
                   V2X MATRIX // INDIRANAGAR
                 </span>
               </div>
-              <p className="hidden md:block text-gray-400 text-xs font-mono tracking-wide">AUTONOMOUS CADASTRAL URBAN MATRIX</p>
             </div>
 
             {/* Destination List */}
@@ -1937,8 +2079,9 @@ const AutonomousBlog = () => {
                     <dest.icon className="w-4 h-4 md:w-5 md:h-5" style={{ color: dest.color }} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm md:text-base font-semibold text-slate-200 group-hover:text-white transition-colors truncate">{dest.name}</div>
-                    <div className="hidden md:block text-xs text-slate-500 mt-0.5 font-mono">{dest.sector}</div>
+                    <div className="text-sm md:text-base font-semibold text-slate-200 group-hover:text-white transition-colors truncate">{dest.label}</div>
+                    <div className="hidden md:block text-xs text-slate-400 mt-0.5">{dest.blurb}</div>
+                    <div className="hidden md:block text-[10px] text-slate-600 mt-0.5 font-mono tracking-wide">{dest.name.toUpperCase()}</div>
                   </div>
                   {currentPosition.id === dest.id && (
                     <div className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0 rounded-full bg-cyan-400 shadow-[0_0_10px_#00f0ff] animate-pulse"></div>
@@ -1947,10 +2090,23 @@ const AutonomousBlog = () => {
               ))}
             </div>
 
-            {/* Quick Stats / Info Footer */}
-            <div className="hidden md:flex p-4 border-t border-slate-800/80 bg-slate-950/60 text-xs font-mono text-slate-400 items-center justify-between">
-              <span>ARTERIALS: 100 FT & 80 FT RD</span>
-              <span>DEFENCE COLONY PARK</span>
+            {/* Footer: Scenic drive toggle */}
+            <div className="px-4 py-2.5 md:p-4 border-t border-slate-800/80 bg-slate-950/60 text-xs text-slate-400 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={scenicRide}
+                onClick={toggleScenicRide}
+                className="flex items-center gap-2.5 text-slate-300 hover:text-white transition-colors"
+                title={scenicRide ? 'The car drives to each stop' : 'Stops open instantly'}
+              >
+                <span className={`relative inline-flex w-9 h-5 shrink-0 rounded-full transition-colors ${scenicRide ? 'bg-cyan-500/70' : 'bg-slate-700'}`}>
+                  <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${scenicRide ? 'translate-x-4' : ''}`}></span>
+                </span>
+                <span className="font-medium">Scenic drive</span>
+                <span className="text-slate-500">{scenicRide ? 'on' : 'off: stops open instantly'}</span>
+              </button>
+              <span className="hidden lg:inline font-mono text-slate-500">DEFENCE COLONY PARK</span>
             </div>
           </div>
           
@@ -2028,12 +2184,31 @@ const AutonomousBlog = () => {
               />
             </div>
 
+            {/* First-visit hint (replaces the old intro pop-up) */}
+            {showHint && !isNavigating && !selectedDestination && (
+              <div className="absolute bottom-14 md:bottom-24 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-1.5rem)] bg-cyan-500/15 backdrop-blur-md border border-cyan-400/50 text-cyan-100 text-xs md:text-sm px-4 py-2 rounded-xl shadow-[0_0_20px_rgba(6,182,212,0.25)] pointer-events-none text-center animate-pulse">
+                <span className="md:hidden">👇 Tap a stop below to visit it. New here? Start with <strong>Welcome</strong>.</span>
+                <span className="hidden md:inline">👈 Pick a stop on the left and the car will drive you there. New here? Start with <strong>Welcome</strong>.</span>
+              </div>
+            )}
+
             {/* Bottom Status Pill */}
-            <div className="absolute bottom-3 md:bottom-8 left-1/2 -translate-x-1/2 max-w-[calc(100%-1.5rem)] bg-slate-900/90 backdrop-blur-md px-4 md:px-6 py-2 md:py-2.5 rounded-full border border-slate-700/80 flex items-center gap-2 md:gap-3 shadow-2xl pointer-events-none">
+            <div className="absolute bottom-3 md:bottom-8 left-1/2 -translate-x-1/2 max-w-[calc(100%-1.5rem)] bg-slate-900/90 backdrop-blur-md pl-4 md:pl-6 pr-2 py-1.5 md:py-2 rounded-full border border-slate-700/80 flex items-center gap-2 md:gap-3 shadow-2xl">
               <div className={`w-2 h-2 shrink-0 rounded-full ${isNavigating ? 'bg-cyan-400 animate-pulse shadow-[0_0_8px_#00f0ff]' : 'bg-emerald-400'}`}></div>
-              <span className="text-slate-200 text-[10px] md:text-xs font-mono tracking-wider truncate">
-                {isNavigating ? "AUTONOMOUS PATHFINDING // ACTIVE" : `DOCKED AT ${currentPosition.name.toUpperCase()}`}
+              <span className={`text-slate-200 text-[10px] md:text-xs font-mono tracking-wider truncate py-0.5 ${isNavigating ? '' : 'pr-2 md:pr-4'}`}>
+                {isNavigating
+                  ? `EN ROUTE TO ${(currentRoute.destination?.label ?? '').toUpperCase()}`
+                  : `DOCKED AT ${currentPosition.name.toUpperCase()}`}
               </span>
+              {isNavigating && (
+                <button
+                  onClick={skipRide}
+                  className="shrink-0 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/60 text-cyan-200 hover:bg-cyan-500/35 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                >
+                  <FastForward className="w-3.5 h-3.5" />
+                  Skip ride
+                </button>
+              )}
             </div>
           </div>
 
@@ -2048,7 +2223,7 @@ const AutonomousBlog = () => {
             <div className="flex justify-between items-start gap-3 p-5 pb-4 sm:p-8 sm:pb-6 border-b border-slate-800">
               <h2 className="text-xl sm:text-3xl font-bold text-white flex items-center gap-3 min-w-0">
                 <selectedDestination.icon className="w-6 h-6 sm:w-8 sm:h-8 shrink-0" style={{ color: selectedDestination.color }} />
-                {selectedDestination.id === 'blog' ? 'Blog Tower' : renderContent()?.title}
+                {renderContent()?.title}
               </h2>
               <button onClick={closeModal} aria-label="Close" className="p-2 shrink-0 hover:bg-slate-800 rounded-full transition-colors text-slate-400">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>

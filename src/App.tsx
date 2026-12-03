@@ -763,7 +763,16 @@ const AutonomousBlog = () => {
     const initialHeight = container ? container.clientHeight : 800;
 
     // Camera starts in TRUE TOP-DOWN map view (0, 260, 0) looking straight down at (0, 0, 0)
-    const camera = new THREE.PerspectiveCamera(50, initialWidth / initialHeight, 0.1, 1000);
+    // On portrait (phone) screens, widen the vertical FOV so the horizontal
+    // coverage matches a square viewport instead of cropping the city's sides.
+    const fovForAspect = (aspect: number) => {
+      const baseFov = 50;
+      if (aspect >= 1) return baseFov;
+      const halfRad = THREE.MathUtils.degToRad(baseFov / 2);
+      return Math.min(80, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(halfRad) / aspect)));
+    };
+
+    const camera = new THREE.PerspectiveCamera(fovForAspect(initialWidth / initialHeight), initialWidth / initialHeight, 0.1, 1000);
     camera.position.set(0, 260, 0);
     camera.lookAt(0, 0, 0);
     cameraRef.current = camera;
@@ -797,6 +806,7 @@ const AutonomousBlog = () => {
       const h = container.clientHeight;
       if (w === 0 || h === 0) return;
       cameraRef.current.aspect = w / h;
+      cameraRef.current.fov = fovForAspect(w / h);
       cameraRef.current.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
@@ -1785,7 +1795,7 @@ const AutonomousBlog = () => {
         title: 'Mission Control', 
         body: (
           <div className="space-y-6">
-            <p className="text-gray-300 text-lg leading-relaxed">
+            <p className="text-gray-300 text-base sm:text-lg leading-relaxed">
               Think of this as a virtual city tour, except the car is on digital training wheels and blindly following a hardcoded path.(procedural city generation and actual pathfinding coming in v2).
             </p>
             <div className="bg-slate-800/60 p-5 rounded-xl border border-slate-700">
@@ -1796,7 +1806,7 @@ const AutonomousBlog = () => {
               <ul className="space-y-3 text-gray-300">
                 <li className="flex gap-3">
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-slate-700 flex items-center justify-center text-xs font-bold text-white">1</span>
-                  <span>Pick a stop from the <strong>Control Center</strong> on your left.</span>
+                  <span>Pick a stop from the <strong>Control Center</strong>.</span>
     </li>
                 <li className="flex gap-3">
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-slate-700 flex items-center justify-center text-xs font-bold text-white">2</span>
@@ -1889,73 +1899,73 @@ const AutonomousBlog = () => {
   };
 
   return (
-    <div className="w-full min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex items-center justify-center p-4 font-sans">
-      <div className="w-full max-w-7xl h-[860px] bg-slate-950 rounded-3xl shadow-2xl overflow-hidden border border-slate-800">
-        <div className="grid grid-cols-5 h-full">
-          
+    <div className="w-full min-h-[100dvh] bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex items-center justify-center p-0 md:p-4 font-sans">
+      <div className="w-full max-w-7xl h-[100dvh] md:h-[860px] md:max-h-[calc(100dvh-2rem)] bg-slate-950 md:rounded-3xl shadow-2xl overflow-hidden md:border border-slate-800">
+        <div className="flex flex-col md:grid md:grid-cols-5 h-full">
+
           {/* --- Sidebar (Control Center) --- */}
-          <div className="col-span-2 bg-slate-900/95 border-r border-slate-800 flex flex-col h-full backdrop-blur">
+          <div className="order-2 md:order-none md:col-span-2 bg-slate-900/95 border-t md:border-t-0 md:border-r border-slate-800 flex flex-col md:h-full backdrop-blur shrink-0">
             {/* Header */}
-            <div className="p-6 border-b border-slate-800/80 bg-slate-950/80">
-              <div className="flex items-center justify-between mb-2">
-                <h2 className="text-white text-xl font-bold flex items-center gap-2">
+            <div className="px-4 py-3 md:p-6 border-b border-slate-800/80 bg-slate-950/80">
+              <div className="flex items-center justify-between gap-2 md:mb-2">
+                <h2 className="text-white text-base md:text-xl font-bold flex items-center gap-2">
                   <Navigation2 className="w-5 h-5 text-cyan-400" />
                   Control Center
                 </h2>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-semibold tracking-wider">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-semibold tracking-wider whitespace-nowrap">
                   V2X MATRIX // INDIRANAGAR
                 </span>
               </div>
-              <p className="text-gray-400 text-xs font-mono tracking-wide">AUTONOMOUS CADASTRAL URBAN MATRIX</p>
+              <p className="hidden md:block text-gray-400 text-xs font-mono tracking-wide">AUTONOMOUS CADASTRAL URBAN MATRIX</p>
             </div>
-            
+
             {/* Destination List */}
-            <div className="p-4 space-y-3 bg-slate-900/60 flex-1 overflow-y-auto">
+            <div className="p-3 md:p-4 grid grid-cols-2 gap-2 md:grid-cols-1 md:gap-3 md:content-start bg-slate-900/60 md:flex-1 md:overflow-y-auto">
               {DESTINATIONS.map(dest => (
                 <button
                   key={dest.id}
                   onClick={() => navigateTo(dest)}
                   disabled={isNavigating}
-                  className={`w-full px-4 py-4 text-left rounded-xl transition-all border flex items-center gap-4 group
+                  className={`w-full px-3 py-2.5 md:px-4 md:py-4 text-left rounded-xl transition-all border flex items-center gap-2.5 md:gap-4 group min-w-0
                     ${currentPosition.id === dest.id 
                       ? 'bg-slate-800/90 border-cyan-500/80 shadow-[0_0_15px_rgba(6,182,212,0.18)]' 
                       : 'border-slate-800 bg-slate-900/40 hover:bg-slate-800/60 hover:border-slate-700'}
                     ${isNavigating ? 'opacity-50 cursor-not-allowed' : ''}
                   `}
                 >
-                  <div className={`p-2.5 rounded-lg transition-transform group-hover:scale-105 ${currentPosition.id === dest.id ? 'bg-cyan-500/20' : 'bg-slate-800/80 group-hover:bg-slate-700'}`}>
-                    <dest.icon className="w-5 h-5" style={{ color: dest.color }} />
+                  <div className={`p-1.5 md:p-2.5 rounded-lg transition-transform group-hover:scale-105 shrink-0 ${currentPosition.id === dest.id ? 'bg-cyan-500/20' : 'bg-slate-800/80 group-hover:bg-slate-700'}`}>
+                    <dest.icon className="w-4 h-4 md:w-5 md:h-5" style={{ color: dest.color }} />
                   </div>
-                  <div className="flex-1">
-                    <div className="font-semibold text-slate-200 group-hover:text-white transition-colors">{dest.name}</div>
-                    <div className="text-xs text-slate-500 mt-0.5 font-mono">{dest.sector}</div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm md:text-base font-semibold text-slate-200 group-hover:text-white transition-colors truncate">{dest.name}</div>
+                    <div className="hidden md:block text-xs text-slate-500 mt-0.5 font-mono">{dest.sector}</div>
                   </div>
                   {currentPosition.id === dest.id && (
-                    <div className="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#00f0ff] animate-pulse"></div>
+                    <div className="w-2 h-2 md:w-2.5 md:h-2.5 shrink-0 rounded-full bg-cyan-400 shadow-[0_0_10px_#00f0ff] animate-pulse"></div>
                   )}
                 </button>
               ))}
             </div>
 
             {/* Quick Stats / Info Footer */}
-            <div className="p-4 border-t border-slate-800/80 bg-slate-950/60 text-xs font-mono text-slate-400 flex items-center justify-between">
+            <div className="hidden md:flex p-4 border-t border-slate-800/80 bg-slate-950/60 text-xs font-mono text-slate-400 items-center justify-between">
               <span>ARTERIALS: 100 FT & 80 FT RD</span>
               <span>DEFENCE COLONY PARK</span>
             </div>
           </div>
           
           {/* --- 3D Viewport --- */}
-          <div className="col-span-3 bg-[#050811] relative w-full h-full overflow-hidden select-none">
-            <canvas 
-              ref={canvasRef} 
+          <div className="order-1 md:order-none md:col-span-3 bg-[#050811] relative w-full flex-1 min-h-0 md:h-full overflow-hidden select-none">
+            <canvas
+              ref={canvasRef}
               onContextMenu={(e) => e.preventDefault()}
-              className={`w-full h-full block ${isNavigating ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'}`} 
+              className={`w-full h-full block touch-none ${isNavigating ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'}`}
             />
-            
+
             {/* Overlay UI: Status & Camera Mode Switcher */}
-            <div className="absolute top-6 left-6 flex flex-col gap-2 z-10">
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="bg-slate-900/90 backdrop-blur-md px-3 py-1.5 rounded-lg border border-slate-700/80 text-slate-200 text-xs font-mono shadow-xl flex items-center gap-2">
+            <div className="absolute top-3 left-3 right-[6.5rem] md:top-6 md:left-6 md:right-auto flex flex-col gap-2 z-10">
+              <div className="flex items-center gap-1.5 md:gap-2 flex-wrap">
+                <div className="hidden sm:flex bg-slate-900/90 backdrop-blur-md px-3 py-1.5 rounded-lg border border-slate-700/80 text-slate-200 text-xs font-mono shadow-xl items-center gap-2">
                   <span className={`w-2 h-2 rounded-full ${isNavigating ? 'bg-cyan-400 animate-pulse shadow-[0_0_8px_#00f0ff]' : 'bg-emerald-400'}`}></span>
                   <span>SYS: {isNavigating ? 'AUTONOMOUS TRANSIT' : 'DOCKED // IDLE'}</span>
                 </div>
@@ -1972,7 +1982,7 @@ const AutonomousBlog = () => {
                   title="Switch to Top-Down City Map Overview"
                 >
                   <MapIcon className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>TOP-DOWN MAP</span>
+                  <span className="hidden sm:inline">TOP-DOWN MAP</span><span className="sm:hidden">MAP</span>
                 </button>
 
                 {/* Focus Car Button */}
@@ -1987,7 +1997,7 @@ const AutonomousBlog = () => {
                   title="Focus camera closely on the autonomous car"
                 >
                   <Car className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>FOCUS CAR</span>
+                  <span className="hidden sm:inline">FOCUS CAR</span><span className="sm:hidden">CAR</span>
                 </button>
 
                 <button
@@ -2000,13 +2010,14 @@ const AutonomousBlog = () => {
                 </button>
               </div>
 
-              <div className="text-[11px] text-slate-400/90 font-mono bg-slate-900/70 backdrop-blur px-2.5 py-1 rounded border border-slate-800/80 w-fit pointer-events-none flex items-center gap-1.5 shadow">
-                <span>🖱️ Click & drag to rotate • Scroll to zoom</span>
+              <div className="text-[10px] md:text-[11px] text-slate-400/90 font-mono bg-slate-900/70 backdrop-blur px-2 md:px-2.5 py-1 rounded border border-slate-800/80 w-fit pointer-events-none flex items-center gap-1.5 shadow">
+                <span className="hidden md:inline">🖱️ Click & drag to rotate • Scroll to zoom</span>
+                <span className="md:hidden">Drag to rotate • Pinch to zoom</span>
               </div>
             </div>
 
             {/* Minimap Overlay (Top-Right) */}
-            <div className="absolute top-6 right-6 w-48 h-48 rounded-2xl overflow-hidden border-2 border-emerald-500/40 shadow-[0_0_20px_rgba(16,185,129,0.2)] bg-[#050811]">
+            <div className="absolute top-3 right-3 w-24 h-24 md:top-6 md:right-6 md:w-48 md:h-48 rounded-xl md:rounded-2xl overflow-hidden border-2 border-emerald-500/40 shadow-[0_0_20px_rgba(16,185,129,0.2)] bg-[#050811]">
               <VectorMap
                 currentPosition={currentPosition}
                 destinations={DESTINATIONS}
@@ -2018,9 +2029,9 @@ const AutonomousBlog = () => {
             </div>
 
             {/* Bottom Status Pill */}
-            <div className="absolute bottom-8 left-1/2 -translate-x-1/2 bg-slate-900/90 backdrop-blur-md px-6 py-2.5 rounded-full border border-slate-700/80 flex items-center gap-3 shadow-2xl pointer-events-none">
-              <div className={`w-2 h-2 rounded-full ${isNavigating ? 'bg-cyan-400 animate-pulse shadow-[0_0_8px_#00f0ff]' : 'bg-emerald-400'}`}></div>
-              <span className="text-slate-200 text-xs font-mono tracking-wider">
+            <div className="absolute bottom-3 md:bottom-8 left-1/2 -translate-x-1/2 max-w-[calc(100%-1.5rem)] bg-slate-900/90 backdrop-blur-md px-4 md:px-6 py-2 md:py-2.5 rounded-full border border-slate-700/80 flex items-center gap-2 md:gap-3 shadow-2xl pointer-events-none">
+              <div className={`w-2 h-2 shrink-0 rounded-full ${isNavigating ? 'bg-cyan-400 animate-pulse shadow-[0_0_8px_#00f0ff]' : 'bg-emerald-400'}`}></div>
+              <span className="text-slate-200 text-[10px] md:text-xs font-mono tracking-wider truncate">
                 {isNavigating ? "AUTONOMOUS PATHFINDING // ACTIVE" : `DOCKED AT ${currentPosition.name.toUpperCase()}`}
               </span>
             </div>
@@ -2031,20 +2042,20 @@ const AutonomousBlog = () => {
       
       {/* Pop-up Modal for Destination / Blog Posts */}
       {selectedDestination && !isNavigating && (
-        <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={closeModal}>
-          <div className="bg-slate-900 rounded-2xl max-w-5xl w-full max-h-[85vh] border border-slate-700 shadow-2xl flex flex-col" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 z-50" onClick={closeModal}>
+          <div className="bg-slate-900 rounded-t-2xl sm:rounded-2xl max-w-5xl w-full max-h-[90dvh] sm:max-h-[85vh] border border-slate-700 shadow-2xl flex flex-col" onClick={e => e.stopPropagation()}>
             
-            <div className="flex justify-between items-start p-8 pb-6 border-b border-slate-800">
-              <h2 className="text-3xl font-bold text-white flex items-center gap-3">
-                <selectedDestination.icon className="w-8 h-8" style={{ color: selectedDestination.color }} />
+            <div className="flex justify-between items-start gap-3 p-5 pb-4 sm:p-8 sm:pb-6 border-b border-slate-800">
+              <h2 className="text-xl sm:text-3xl font-bold text-white flex items-center gap-3 min-w-0">
+                <selectedDestination.icon className="w-6 h-6 sm:w-8 sm:h-8 shrink-0" style={{ color: selectedDestination.color }} />
                 {selectedDestination.id === 'blog' ? 'Blog Tower' : renderContent()?.title}
               </h2>
-              <button onClick={closeModal} className="p-2 hover:bg-slate-800 rounded-full transition-colors text-slate-400">
+              <button onClick={closeModal} aria-label="Close" className="p-2 shrink-0 hover:bg-slate-800 rounded-full transition-colors text-slate-400">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
 
-            <div className="overflow-y-auto p-8 flex-1">
+            <div className="overflow-y-auto p-5 sm:p-8 flex-1">
               {selectedDestination.id === 'blog' ? (
                 selectedBlogPost ? (
                   <div>
@@ -2054,7 +2065,7 @@ const AutonomousBlog = () => {
                       </svg>
                       Back to all posts
                     </button>
-                    <h3 className="text-2xl font-bold text-white mb-2">{selectedBlogPost.title}</h3>
+                    <h3 className="text-xl sm:text-2xl font-bold text-white mb-2">{selectedBlogPost.title}</h3>
                     <p className="text-gray-400 text-sm mb-6 font-mono">{selectedBlogPost.date}</p>
                     {selectedBlogPost.content}
                   </div>
@@ -2062,9 +2073,9 @@ const AutonomousBlog = () => {
                   <div className="space-y-4">
                     {blogPosts.map(post => (
                       <div key={post.id} onClick={() => setSelectedBlogPost(post)}
-                        className="p-6 bg-slate-800/50 rounded-xl border border-slate-700 hover:border-cyan-500/50 hover:bg-slate-800 transition-all cursor-pointer group">
+                        className="p-4 sm:p-6 bg-slate-800/50 rounded-xl border border-slate-700 hover:border-cyan-500/50 hover:bg-slate-800 transition-all cursor-pointer group">
                         <div className="flex justify-between items-start mb-3">
-                          <h3 className="text-xl font-bold text-white group-hover:text-cyan-400">{post.title}</h3>
+                          <h3 className="text-lg sm:text-xl font-bold text-white group-hover:text-cyan-400">{post.title}</h3>
                           <svg className="w-5 h-5 text-gray-500 group-hover:text-cyan-400 flex-shrink-0 ml-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
                           </svg>

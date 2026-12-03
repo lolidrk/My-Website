@@ -239,7 +239,7 @@ export const blogPosts: BlogPost[] = [
         </p>
          
         {/* --- IMAGE START --- */}
-        <figure className="float-right ml-6 mb-4 w-64">
+        <figure className="w-full max-w-xs mx-auto mb-4 sm:float-right sm:ml-6 sm:w-64">
           <img 
             src={mcAfeeImage} 
             alt="McAfee research showing a 35 mph sign modified with tape to look like 85 mph to a computer vision system"
@@ -270,7 +270,7 @@ export const blogPosts: BlogPost[] = [
 
         <h3 className="text-xl font-bold text-white mt-6 mb-3">The Invisibility Cloak</h3>
         {/* --- IMAGE START --- */}
-        <figure className="float-right ml-6 mb-4 w-64">
+        <figure className="w-full max-w-xs mx-auto mb-4 sm:float-right sm:ml-6 sm:w-64">
           <img 
             src={thysRanst} 
             alt="An adversarial patch that is successfully able to hide persons from a person detector. Left: The person without a patch is successfully detected. Right: The person holding the patch is ignored."
